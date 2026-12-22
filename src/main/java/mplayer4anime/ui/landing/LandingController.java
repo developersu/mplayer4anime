@@ -21,6 +21,8 @@ package mplayer4anime.ui.landing;
 import javafx.application.HostServices;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
+import javafx.beans.value.ChangeListener;
+import javafx.collections.ListChangeListener;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.scene.control.Label;
@@ -33,6 +35,7 @@ import mplayer4anime.media.MediaCollectionFinder;
 import mplayer4anime.player.PlayerService;
 import mplayer4anime.playlists.JsonStorage;
 import mplayer4anime.playlists.Playlists;
+import mplayer4anime.playlists.SessionStorage;
 import mplayer4anime.ui.CollectionSelectionDialog;
 import mplayer4anime.ui.ServiceWindow;
 import mplayer4anime.ui.about.AboutWindow;
@@ -133,24 +136,104 @@ public class LandingController implements Initializable {
 
         playerToolbarController.initializeMainUiController(playerService, mkvPaneController, mkaPaneController, subPaneController);
 
+        // Any change of the session content or selection updates the auto-saved snapshot,
+        // so the next start (even after a crash or a kill) reopens what the user was working with.
+        var persistOnListChange = (ListChangeListener<File>) _ -> persistSession();
+        mkvPaneController.getPaneFileList().addListener(persistOnListChange);
+        mkaPaneController.getPaneFileList().addListener(persistOnListChange);
+        subPaneController.getPaneFileList().addListener(persistOnListChange);
+        var persistOnSelectionChange = (ChangeListener<Number>) (_, _, _) -> persistSession();
+        mkvPaneController.getSelectedIndexProperty().addListener(persistOnSelectionChange);
+        mkaPaneController.getSelectedIndexProperty().addListener(persistOnSelectionChange);
+        subPaneController.getSelectedIndexProperty().addListener(persistOnSelectionChange);
+
         if (appPreferences.getOpenLatestPlaylistOnStart())
             loadLatestPlaylist();
     }
 
     private void loadLatestPlaylist() {
         try {
+            var session = SessionStorage.load();
+            if (session != null) {
+                applySession(session);
+                return;
+            }
+            // Fallback for a first start after the session snapshot was introduced:
+            // reopen the last saved/opened .alpr and the selections stored with it
             var recentPlaylist = appPreferences.getRecentPlaylist();
             if ("".equals(recentPlaylist))
                 return;
-            // TODO: IF video set, if playlist has been opened before
             var jsonStorage = playlists.readQuiet(new File(recentPlaylist));
+            if (jsonStorage == null)
+                return;
             setAllLists(jsonStorage);
-            mkvPaneController.setSelected(appPreferences.getLatestPositionVideo());
+            // Same rule as applySession: prefer the last played video for the video pane
+            var lastPlayed = appPreferences.getLatestPlayedVideo();
+            var videoSelection = -1;
+            if (!lastPlayed.isEmpty() && jsonStorage.getVideo() != null)
+                for (var i = 0; i < jsonStorage.getVideo().length; i++)
+                    if (lastPlayed.equals(jsonStorage.getVideo()[i])) {
+                        videoSelection = i;
+                        break;
+                    }
+            mkvPaneController.setSelected(videoSelection >= 0
+                    ? videoSelection
+                    : appPreferences.getLatestPositionVideo());
             mkaPaneController.setSelected(appPreferences.getLatestPositionAudio());
             subPaneController.setSelected(appPreferences.getLatestPositionSubs());
+            persistSession();
         }
         catch (Exception ignore) {
         }
+    }
+
+    /**
+     * Reopen the snapshot of the previous session: all three panes and their selections.
+     * The video selection prefers the file that was played last over the selection saved
+     * at shutdown: the user may have clicked another entry without playing it, and the
+     * Play button should still continue the last watched video from its saved position.
+     */
+    private void applySession(SessionStorage session) {
+        // When the session came from a saved playlist, hand it to Playlists as well,
+        // so a later Save overwrites that very file instead of asking for a new one
+        if (session.getPlaylistLocation() != null && !session.getPlaylistLocation().isEmpty())
+            playlists.readQuiet(new File(session.getPlaylistLocation()));
+        setAllLists(new JsonStorage(session.getVideo(), session.getAudio(),
+                session.getSubs(), session.getSubEncoding()));
+
+        var videoSelection = indexOfLastPlayedVideo(session);
+        if (videoSelection < 0)
+            videoSelection = session.getVideoSelection();
+        mkvPaneController.setSelected(videoSelection);
+        mkaPaneController.setSelected(session.getAudioSelection());
+        subPaneController.setSelected(session.getSubsSelection());
+        // Final state after the selections are applied; covers the case where a selection
+        // did not fire a change event (already selected)
+        persistSession();
+    }
+
+    // Index of the last played video inside the session's video list, or -1 when it is unknown or absent
+    private int indexOfLastPlayedVideo(SessionStorage session) {
+        var lastPlayed = appPreferences.getLatestPlayedVideo();
+        if (lastPlayed.isEmpty() || session.getVideo() == null)
+            return -1;
+        for (var i = 0; i < session.getVideo().length; i++)
+            if (lastPlayed.equals(session.getVideo()[i]))
+                return i;
+        return -1;
+    }
+
+    // Store the current session content and selections to the auto-saved snapshot
+    private void persistSession() {
+        new SessionStorage(
+                mkvPaneController.getElements(),
+                mkaPaneController.getElements(),
+                subPaneController.getElements(),
+                subPaneController.getEncoding(),
+                currentPlaylistLocation,
+                mkvPaneController.getSelected(),
+                mkaPaneController.getSelected(),
+                subPaneController.getSelected()).save();
     }
 
     // Will be used to store lists previously opened.
@@ -162,18 +245,25 @@ public class LandingController implements Initializable {
         playerToolbarController.persistLivePosition();
         // Stop the player so its window (e.g. the mpv one) closes together with the app
         playerService.dispose();
-        // TODO: remove from here; too sophisticated
-        var storeRecentArr = new String[10];
-        for (var i = 0; i < recentlyOpenedMenu.getItems().size() - 2 && !(i > 9); i++) {       // Don't take separator and Clean button
-            storeRecentArr[i] = (String) recentlyOpenedMenu.getItems().get(i).getUserData();
-        }
-        appPreferences.setRecentPlaylists(storeRecentArr);
+
+        persistRecentPlaylists();
 
         appPreferences.setLatestPositionVideo(mkvPaneController.getSelected());
         appPreferences.setLatestPositionAudio(mkaPaneController.getSelected());
         appPreferences.setLatestPositionSubs(subPaneController.getSelected());
 
+        persistSession();
+
         Platform.exit();
+    }
+
+    // Store the recently opened playlist list (the menu minus its separator and Clean button)
+    private void persistRecentPlaylists() {
+        var storeRecentArr = new String[10];
+        for (var i = 0; i < recentlyOpenedMenu.getItems().size() - 2 && !(i > 9); i++) {       // Don't take separator and Clean button
+            storeRecentArr[i] = (String) recentlyOpenedMenu.getItems().get(i).getUserData();
+        }
+        appPreferences.setRecentPlaylists(storeRecentArr);
     }
 
     // Get event that notify application in case some settings has been changed
@@ -237,9 +327,18 @@ public class LandingController implements Initializable {
             subPaneController.setFiles(jsonStorage.getSubs());
             subPaneController.selectEncodingValue(jsonStorage.getSubEncoding(), appPreferences);
 
-            currentPlaylistLocation = playlists.getPlaylistLocation();           // TODO: Implement listener? mmm...
-            statusLbl.setText(currentPlaylistLocation);
-            addRecentlyOpened(currentPlaylistLocation);
+            currentPlaylistLocation = playlists.getPlaylistLocation();
+            // An auto-restored session may not come from a saved playlist: nothing to show or remember then
+            if (currentPlaylistLocation != null && !currentPlaylistLocation.isEmpty()) {
+                statusLbl.setText(currentPlaylistLocation);
+                addRecentlyOpened(currentPlaylistLocation);
+            }
+            else {
+                statusLbl.setText("");
+            }
+            // Persist here as well: the list-change listener fires while the panes are still
+            // half-applied and currentPlaylistLocation is not updated yet
+            persistSession();
         }
     }
 
@@ -258,6 +357,7 @@ public class LandingController implements Initializable {
             currentPlaylistLocation = playlists.getPlaylistLocation();
             statusLbl.setText(currentPlaylistLocation);    //TODO: update header of the application to include this?
             addRecentlyOpened(currentPlaylistLocation);
+            persistSession();                             // the session now originates from this file
         }
     }
 
@@ -277,6 +377,7 @@ public class LandingController implements Initializable {
             currentPlaylistLocation = playlists.getPlaylistLocation();
             statusLbl.setText(currentPlaylistLocation);    //TODO: update header of the application to include this?
             addRecentlyOpened(currentPlaylistLocation);
+            persistSession();                             // the session now originates from this file
         }
     }
 
@@ -303,5 +404,7 @@ public class LandingController implements Initializable {
         if (items.size() - 2 >= MAX_RECENT_PLAYLISTS)
             items.remove(items.size() - 3);    // oldest playlist sits just before the separator
         items.addFirst(menuItem);
+        // Store right away, not only at shutdown: the list survives crashes too
+        persistRecentPlaylists();
     }
 }

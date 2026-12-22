@@ -194,7 +194,11 @@ public class ControllerPane implements Initializable {
     }
 
     public void setSelected(int index) {
-        paneListView.getSelectionModel().select(index);
+        // A stale/unknown index (e.g. a restored selection from a longer list) must not
+        // leave the pane with no selection: the Play button would silently do nothing.
+        if (index < 0 || paneFileList.isEmpty())
+            return;
+        paneListView.getSelectionModel().select(Math.min(index, paneFileList.size() - 1));
     }
 
     public int getElementsSize() {

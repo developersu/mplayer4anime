@@ -37,6 +37,9 @@ import java.net.URL;
 import java.util.ResourceBundle;
 
 public class PlayerToolbarController implements Initializable {
+    // How often the live playback position is persisted while playing
+    private static final long POSITION_KEEP_INTERVAL_MS = 5_000;
+
     @FXML
     private CheckMenuItem fullScreen;
     @FXML
@@ -51,7 +54,10 @@ public class PlayerToolbarController implements Initializable {
     private ControllerPane mkvPaneController, mkaPaneController;
     private ControllerPaneSubtitles subPaneController;
     // currently  video (last one played or force-played), or null until the first file is played
-    private String currentVideo;
+    // (volatile: read by the position keeper thread as well)
+    private volatile String currentVideo;
+    // Switched off at shutdown so the position keeper thread stops right away
+    private volatile boolean positionKeeperActive = true;
 
     // Player is resolved at the moment of each action
     private IPlayer player() {
@@ -91,6 +97,8 @@ public class PlayerToolbarController implements Initializable {
         // When a file ends on its own, start the next one, if any.
         // Registered through the service so the listener survives an engine switch.
         playerService.setOnFinishedListener(this::onPlaybackFinished);
+
+        startPositionKeeper();
 
         bindButtonToEmptyList(stopBtn);
         bindButtonToEmptyList(volumeUpBtn);
@@ -201,11 +209,41 @@ public class PlayerToolbarController implements Initializable {
 
     // mplayer reports 0 after Stop and storing 0 would wipe out the real resume point.
     void persistLivePosition() {
-        if (currentVideo == null)
+        var video = currentVideo;
+        if (video == null)
             return;
         var position = player().getTimePos();
-        if (position > 0)
-            appPreferences.setLatestPlayedVideo(currentVideo, position);
+        // getTimePos() can wait for a reply; if the track changed meanwhile (natural end +
+        // auto next, or a manual switch), the read position belongs to the previous file: skip.
+        if (position > 0 && video.equals(currentVideo))
+            appPreferences.setLatestPlayedVideo(video, position);
+    }
+
+    /**
+     * Persists the live playback position while a file is loaded, so the resume point
+     * survives abrupt endings: the player window being closed on its own, a crash,
+     * or the application being killed. Normal exits (Play/Stop presses, app close)
+     * persist it as well; this thread only bounds the loss of the abnormal ones.
+     */
+    private void startPositionKeeper() {
+        var keeper = new Thread(() -> {
+            while (positionKeeperActive) {
+                try {
+                    Thread.sleep(POSITION_KEEP_INTERVAL_MS);
+                }
+                catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                if (!positionKeeperActive)
+                    return;
+                // Runs off the FX thread on purpose: getTimePos() can wait for a
+                // command reply from the player process
+                persistLivePosition();
+            }
+        }, "position-keeper");
+        keeper.setDaemon(true);
+        keeper.start();
     }
 
     // Everything the player needs to (re)start the selected track.
@@ -230,6 +268,7 @@ public class PlayerToolbarController implements Initializable {
     }
 
     void shutdown() {
+        positionKeeperActive = false;
         appPreferences.setFullScreenSelected(fullScreen.isSelected());
         appPreferences.setSubtitlesHideSelected(subsHide.isSelected());
     }
