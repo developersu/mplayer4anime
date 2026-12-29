@@ -6,6 +6,8 @@ mplayer4anime is mplayer/mpv launcher to play video file with audio layer and/or
 
 ![Application screenshot 1](screenshots/1.png)
 
+![Application screenshot 2](screenshots/2.png)
+
 ### Features
 
 * Playlists management: create, open and save playlists (JSON-based `.alpr` format), recently opened playlists are kept

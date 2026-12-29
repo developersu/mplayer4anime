@@ -25,6 +25,7 @@ import javafx.scene.Scene;
 import javafx.scene.image.Image;
 import javafx.stage.Stage;
 import mplayer4anime.ipc.SingleInstanceGuard;
+import mplayer4anime.ui.Themes;
 import mplayer4anime.ui.landing.LandingController;
 
 import static java.util.ResourceBundle.getBundle;
@@ -74,6 +75,7 @@ public class MainFX extends Application {
         var scene = new Scene(root,
                 preferences.getSceneWidth(),
                 preferences.getSceneHeight());
+        Themes.apply(scene, preferences.getTheme());
         primaryStage.setScene(scene);
         // Make linkage to controller method to handle exit() event in there.
         primaryStage.setOnHidden(_ -> {

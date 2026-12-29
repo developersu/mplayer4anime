@@ -26,6 +26,7 @@ import javafx.scene.Scene;
 import javafx.scene.image.Image;
 import javafx.stage.Stage;
 import mplayer4anime.AppPreferences;
+import mplayer4anime.ui.Themes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -56,6 +57,7 @@ public class AboutWindow {
                     new Image("/res/app_icon64x64.png"),
                     new Image("/res/app_icon128x128.png"));
             stageAbout.setScene(new Scene(parentAbout, 500, 300));
+            Themes.apply(stageAbout.getScene(), AppPreferences.get().getTheme());
             stageAbout.show();
         }
         catch (IOException ioException) {

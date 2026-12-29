@@ -16,17 +16,17 @@
                <children>
                   <Button fx:id="moveUpBtn" mnemonicParsing="false">
                      <graphic>
-                        <SVGPath content="M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z" />
+                        <SVGPath content="M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z" styleClass="iconNeutral" />
                      </graphic>
                   </Button>
                   <Button fx:id="moveDownBtn" mnemonicParsing="false">
                      <graphic>
-                        <SVGPath content="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z" />
+                        <SVGPath content="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z" styleClass="iconNeutral" />
                      </graphic>
                   </Button>
                   <Button fx:id="removeBtn" mnemonicParsing="false">
                      <graphic>
-                        <SVGPath content="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" fill="#cc0101" />
+                        <SVGPath content="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" fill="#9c4a4b" styleClass="iconDanger" />
                      </graphic>
                   </Button>
                </children>
@@ -38,7 +38,7 @@
             <TextField fx:id="entryField" HBox.hgrow="ALWAYS" />
             <Button fx:id="addBtn" mnemonicParsing="false">
                <graphic>
-                  <SVGPath content="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z" fill="#007f08" />
+                  <SVGPath content="M19,13H13V19H11V13H5V11H11V5H13V11H19V13Z" fill="#007f08" styleClass="iconSuccess" />
                </graphic>
             </Button>
          </children>

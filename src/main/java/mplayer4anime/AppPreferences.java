@@ -237,6 +237,20 @@ public class AppPreferences {
         preferences.put("backend", engine.name());
     }
 
+    public Theme getTheme() {
+        var stored = preferences.get("theme", Theme.DEFAULT.name());
+        try {
+            return Theme.valueOf(stored);
+        }
+        catch (IllegalArgumentException _) {
+            return Theme.DEFAULT;
+        }
+    }
+
+    public void setTheme(Theme theme) {
+        preferences.put("theme", theme.name());
+    }
+
     public String getRecentPlaylist() {
         return preferences.get("RECENT_PLS_0", "");
     }

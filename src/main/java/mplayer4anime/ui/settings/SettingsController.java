@@ -28,9 +28,11 @@ import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import mplayer4anime.AppPreferences;
 import mplayer4anime.BackendEngine;
+import mplayer4anime.Theme;
 import mplayer4anime.ui.LocaleHolder;
 import mplayer4anime.ui.ServiceWindow;
 import mplayer4anime.ui.SettingsLanguagesSetup;
+import mplayer4anime.ui.Themes;
 
 import java.net.URL;
 import java.util.Objects;
@@ -69,6 +71,8 @@ public class SettingsController implements Initializable {
     @FXML
     private ChoiceBox<LocaleHolder> languageChoiceBox;
     @FXML
+    private ChoiceBox<Theme> themeChoiceBox;
+    @FXML
     private Button findPathToMplayerBtn, clearPathBtn, okBtn, applyBtn, cancelBtn;
 
     @Override
@@ -100,6 +104,10 @@ public class SettingsController implements Initializable {
         audioExtensionListController.configure(appPreferences.getAudioExtensionsList(), EXTENSION);
         backEndEngineChoiceBox.getItems().setAll(BackendEngine.values());
         backEndEngineChoiceBox.getSelectionModel().select(appPreferences.getBackendEngine());
+        themeChoiceBox.getItems().setAll(Theme.values());
+        themeChoiceBox.getSelectionModel().select(appPreferences.getTheme());
+        // Live preview: picking a theme restyles the settings window right away, it reaches the main window on Apply/OK
+        themeChoiceBox.setOnAction(_ -> Themes.apply(themeChoiceBox.getScene(), themeChoiceBox.getValue()));
     }
 
     private void fillLanguageSelector() {
@@ -148,6 +156,7 @@ public class SettingsController implements Initializable {
         appPreferences.setVideoExtensionsList(videoExtensionListController.getList());
         appPreferences.setAudioExtensionsList(audioExtensionListController.getList());
         appPreferences.setBackendEngine(backEndEngineChoiceBox.getValue());
+        appPreferences.setTheme(themeChoiceBox.getValue());
         appPreferences.setOpenLatestPlaylistOnStart(openLatestPlaylistCheckBox.isSelected());
         appPreferences.setAutoImportExternalFiles(autoImportExternalFilesCheckBox.isSelected());
         appPreferences.setPlayNextOnEnd(playNextOnEndCheckBox.isSelected());

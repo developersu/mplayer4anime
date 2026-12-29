@@ -38,6 +38,7 @@ import mplayer4anime.playlists.Playlists;
 import mplayer4anime.playlists.SessionStorage;
 import mplayer4anime.ui.CollectionSelectionDialog;
 import mplayer4anime.ui.ServiceWindow;
+import mplayer4anime.ui.Themes;
 import mplayer4anime.ui.about.AboutWindow;
 import mplayer4anime.ui.landing.panes.ControllerPane;
 import mplayer4anime.ui.landing.panes.ControllerPaneSubtitles;
@@ -275,6 +276,8 @@ public class LandingController implements Initializable {
         appPreferences.setLastTimeUsedSubsEncoding(subPaneController.getEncoding());
         // A changed backend is applied to the player immediately, no restart required
         playerService.switchEngine(appPreferences.getBackendEngine());
+        // So is a changed theme
+        Themes.apply(tabPane.getScene(), appPreferences.getTheme());
     }
 
     // Called when the user adds video files: search for external audio
